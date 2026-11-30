@@ -10,6 +10,7 @@ Welcome to |project| documentation!
 .. toctree::
    :maxdepth: 1
 
+   migration
    history
 
 .. tidelift-referral-banner::

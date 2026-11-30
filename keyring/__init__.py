@@ -3,6 +3,7 @@ from .core import (
     get_credential,
     get_keyring,
     get_password,
+    migrate_passwords,
     set_keyring,
     set_password,
 )
@@ -14,4 +15,5 @@ __all__ = (
     'get_password',
     'delete_password',
     'get_credential',
+    'migrate_passwords',
 )

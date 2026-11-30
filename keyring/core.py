@@ -10,7 +10,7 @@ import os
 import sys
 import typing
 
-from . import backend, credentials
+from . import backend, credentials, migration
 from .backends import fail
 from .util import platform_ as platform
 
@@ -27,6 +27,7 @@ def set_keyring(keyring: backend.KeyringBackend) -> None:
     if not isinstance(keyring, backend.KeyringBackend):
         raise TypeError("The keyring must be an instance of KeyringBackend")
     _keyring_backend = keyring
+    migration.note_backend_changed()
 
 
 def get_keyring() -> backend.KeyringBackend:
@@ -62,16 +63,27 @@ def disable() -> None:
 
 def get_password(service_name: str, username: str) -> str | None:
     """Get password from the specified service."""
+    owner = migration.routed_backend(service_name, username)
+    if owner is not None:
+        return owner.get_password(service_name, username)
     return get_keyring().get_password(service_name, username)
 
 
 def set_password(service_name: str, username: str, password: str) -> None:
     """Set password for the user in the specified service."""
+    owner = migration.routed_backend(service_name, username)
+    if owner is not None:
+        owner.set_password(service_name, username, password)
+        return
     get_keyring().set_password(service_name, username, password)
 
 
 def delete_password(service_name: str, username: str) -> None:
     """Delete the password for the user in the specified service."""
+    owner = migration.routed_backend(service_name, username)
+    if owner is not None:
+        owner.delete_password(service_name, username)
+        return
     get_keyring().delete_password(service_name, username)
 
 
@@ -79,7 +91,45 @@ def get_credential(
     service_name: str, username: str | None
 ) -> credentials.Credential | None:
     """Get a Credential for the specified service."""
+    if username is not None:
+        owner = migration.routed_backend(service_name, username)
+        if owner is not None:
+            password = owner.get_password(service_name, username)
+            if password is None:
+                return None
+            return credentials.SimpleCredential(username, password)
     return get_keyring().get_credential(service_name, username)
+
+
+def migrate_passwords(
+    target: backend.KeyringBackend, entries: list[tuple[str, str]]
+) -> None:
+    """
+    Migrate a batch of passwords to a new, dedicated backend.
+
+    Copies the passwords for *entries* from the currently active
+    :class:`~keyring.backends.chainer.ChainerBackend` to *target* while
+    ordinary keyring operations keep working against the source chain,
+    then atomically switches ownership of the whole batch: afterwards,
+    the module-level entry points and any ChainerBackend instance serve
+    those keys exclusively from *target*, with no fallback to the
+    source chain.
+
+    *target* must be a KeyringBackend instance dedicated to this
+    migration: it must not be a ChainerBackend and must not be a member
+    of the active fallback chain. *entries* must be a non-empty list of
+    ``(service, username)`` tuples of two non-empty strings. An empty
+    string is a valid password value and is migrated as such.
+
+    Returns None on success. Raises ValueError if the backend or the
+    entries are invalid, if entries are duplicated, or if a key was
+    already migrated. Raises RuntimeError if another migration is in
+    progress, if a backend operation fails while copying, or if
+    :func:`set_keyring` is called before the migration completes; in
+    those cases ownership of the batch is left unchanged and the call
+    may be retried.
+    """
+    return migration.migrate(get_keyring(), target, entries)
 
 
 def recommended(backend) -> bool:
