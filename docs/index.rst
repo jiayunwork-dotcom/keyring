@@ -11,6 +11,7 @@ Welcome to |project| documentation!
    :maxdepth: 1
 
    migration
+   policy
    history
 
 .. tidelift-referral-banner::
@@ -25,12 +26,27 @@ Welcome to |project| documentation!
     :undoc-members:
     :show-inheritance:
 
+.. automodule:: keyring.backends.chainer
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 .. automodule:: keyring.core
     :members:
     :undoc-members:
     :show-inheritance:
 
 .. automodule:: keyring.credentials
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: keyring.errors
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: keyring.policy
     :members:
     :undoc-members:
     :show-inheritance:

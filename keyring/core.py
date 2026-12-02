@@ -10,7 +10,7 @@ import os
 import sys
 import typing
 
-from . import backend, credentials, migration
+from . import backend, credentials, errors, migration, policy
 from .backends import fail
 from .util import platform_ as platform
 
@@ -23,6 +23,11 @@ _keyring_backend = None
 
 def set_keyring(keyring: backend.KeyringBackend) -> None:
     """Set current keyring backend."""
+    if policy.active_policy() is not None:
+        raise errors.BackendPolicyError(
+            "set_keyring() is not allowed inside a backend policy scope; "
+            "the policy manifest controls backend selection"
+        )
     global _keyring_backend
     if not isinstance(keyring, backend.KeyringBackend):
         raise TypeError("The keyring must be an instance of KeyringBackend")
@@ -32,6 +37,11 @@ def set_keyring(keyring: backend.KeyringBackend) -> None:
 
 def get_keyring() -> backend.KeyringBackend:
     """Get current keyring backend."""
+    active = policy.active_policy()
+    if active is not None:
+        # Policy scopes route through their own restricted selection and
+        # never touch the process-global backend slot.
+        return active.active_backend()
     if _keyring_backend is None:
         init_backend()
     return typing.cast(backend.KeyringBackend, _keyring_backend)
@@ -128,7 +138,14 @@ def migrate_passwords(
     :func:`set_keyring` is called before the migration completes; in
     those cases ownership of the batch is left unchanged and the call
     may be retried.
+
+    Calling this inside a :func:`keyring.backend_policy` scope raises
+    :class:`keyring.errors.BackendPolicyError`.
     """
+    if policy.active_policy() is not None:
+        raise errors.BackendPolicyError(
+            "migrate_passwords() is not allowed inside a backend policy scope"
+        )
     return migration.migrate(get_keyring(), target, entries)
 
 

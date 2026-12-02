@@ -162,6 +162,58 @@ the ``./demo`` directory (not implemented)::
     default-keyring=simplekeyring.SimpleKeyring
     keyring-path=demo
 
+Backend Policy
+--------------
+
+When a process must confine a newly installed plugin to the code that
+is allowed to use it, wrap the relevant work in ``keyring.backend_policy``
+with a UTF-8 JSON manifest. The manifest is an array of grants; each
+grant names a distribution and a ``keyring.backends`` entry point
+exactly as installed, plus the non-empty list of fully qualified
+backend classes exported by that entry's module::
+
+    [
+        {
+            "distribution": "my-plugin-dist",
+            "entry_point": "memory",
+            "classes": ["my_plugin.memory.MemoryKeyring"]
+        }
+    ]
+
+.. code-block:: python
+
+    import keyring
+
+    with keyring.backend_policy('/etc/keyring/policy.json'):
+        keyring.set_password('service', 'user', 'password')
+        keyring.get_password('service', 'user')
+
+Inside the scope only the matching entry points are loaded and
+initialized and only the listed classes are considered; automatic
+selection and Chainer fallback keep their original priority order among
+the permitted, viable backends. Scopes are thread-local and nest
+innermost-first, backend instances are scoped per policy, and a Chainer
+taken out of a scope keeps its fixed member set. Environment variables,
+the config file and the CLI ``-b`` option may only name listed classes;
+``keyring-path`` is ignored; and ``set_keyring`` and
+``migrate_passwords`` are refused inside a scope. Every policy failure
+raises ``keyring.errors.BackendPolicyError``. An empty manifest is
+valid and grants no backend.
+
+The same manifest drives the command line:
+
+.. code-block:: console
+
+    $ keyring --backend-policy policy.json --list-backends
+    $ keyring --backend-policy policy.json get service user
+    $ keyring --backend-policy policy.json set service user
+    $ keyring --backend-policy policy.json del service user
+    $ keyring --backend-policy policy.json -b my_plugin.memory.MemoryKeyring get service user
+
+``--backend-policy`` may not be combined with ``-p/--keyring-path``,
+and a policy error exits with status ``2``. Without the option keyring
+behaves as before. See ``docs/policy.rst`` for the full contract.
+
 Third-Party Backends
 ====================
 

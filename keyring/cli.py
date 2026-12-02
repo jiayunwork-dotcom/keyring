@@ -13,8 +13,10 @@ from . import (
     core,
     credentials,
     delete_password,
+    errors,
     get_credential,
     get_password,
+    policy,
     set_keyring,
     set_password,
 )
@@ -25,6 +27,7 @@ class CommandLineTool:
     # Attributes set dynamically by the ArgumentParser
     keyring_path: str | None
     keyring_backend: str | None
+    backend_policy: str | None
     get_mode: str
     output_format: str
     operation: str
@@ -46,6 +49,16 @@ class CommandLineTool:
             dest="keyring_backend",
             default=None,
             help="Name of the keyring backend",
+        )
+        self.parser.add_argument(
+            "--backend-policy",
+            dest="backend_policy",
+            default=None,
+            metavar="FILE",
+            help=(
+                "Path to a UTF-8 JSON backend policy manifest restricting "
+                "the keyring backends and classes allowed for this invocation"
+            ),
         )
         self.parser.add_argument(
             "--list-backends",
@@ -101,16 +114,32 @@ class CommandLineTool:
         args = self.parser.parse_args(argv)
         vars(self).update(vars(args))
 
-        if args.list_backends:
-            for k in backend.get_all_keyring():
-                print(k)
+        if args.backend_policy is not None and args.keyring_path is not None:
+            self.parser.error(
+                "--keyring-path/-p cannot be combined with "
+                "--backend-policy: a policy grants entry points and "
+                "classes explicitly and never extends the module search path"
+            )
+
+        if args.backend_policy is None:
+            return self._dispatch()
+
+        try:
+            with policy.backend_policy(args.backend_policy):
+                return self._dispatch()
+        except errors.BackendPolicyError as exc:
+            self.parser.error(f"backend policy error: {exc}")
+
+    def _dispatch(self):
+        if self.list_backends:
+            self._list_backends()
             return
 
-        if args.disable:
+        if self.disable:
             core.disable()
             return
 
-        if args.operation == 'diagnose':
+        if self.operation == 'diagnose':
             self.diagnose()
             return
 
@@ -118,6 +147,16 @@ class CommandLineTool:
         self._load_spec_backend()
         method = getattr(self, f'do_{self.operation}', self.invalid_op)
         return method()
+
+    def _list_backends(self):
+        active = policy.active_policy()
+        if active is None:
+            for k in backend.get_all_keyring():
+                print(k)
+            return
+        # Only permitted and viable concrete backends of the scope.
+        for keyring_backend in active.list_backends():
+            print(keyring_backend)
 
     def _check_args(self):
         needs_username = self.operation != 'get' or self.get_mode != 'creds'
@@ -169,6 +208,14 @@ class CommandLineTool:
 
     def _load_spec_backend(self):
         if self.keyring_backend is None:
+            return
+
+        active = policy.active_policy()
+        if active is not None:
+            # Check the -b class against the manifest before any direct
+            # import; the permitted class was already resolved when the
+            # policy scope was entered.
+            active.select_named_backend(self.keyring_backend)
             return
 
         try:

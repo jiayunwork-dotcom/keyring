@@ -7,6 +7,7 @@ from .core import (
     set_keyring,
     set_password,
 )
+from .policy import backend_policy
 
 __all__ = (
     'set_keyring',
@@ -16,4 +17,5 @@ __all__ = (
     'delete_password',
     'get_credential',
     'migrate_passwords',
+    'backend_policy',
 )

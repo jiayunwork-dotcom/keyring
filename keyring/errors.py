@@ -26,6 +26,21 @@ class NoKeyringError(KeyringError, RuntimeError):
     """Raised when there is no keyring backend"""
 
 
+class BackendPolicyError(KeyringError):
+    """
+    Raised when a backend policy cannot be applied or a requested
+    backend operation is outside the active policy.
+
+    This covers an unreadable or malformed policy manifest, an entry
+    point that is missing or not unique, duplicate entries or classes,
+    failures while loading or initializing a permitted entry, a listed
+    class that the entry module does not export, and policy violations
+    such as calling ``set_keyring`` or ``migrate_passwords`` inside a
+    policy scope or performing a credential operation when no permitted
+    backend is available.
+    """
+
+
 class ExceptionRaisedContext:
     """
     An exception-trapping context that indicates whether an exception was
